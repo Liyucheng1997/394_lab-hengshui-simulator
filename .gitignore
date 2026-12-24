@@ -1,3 +1,8 @@
 .claude/
 .DS_Store
 Thumbs.db
+node_modules/
+dist/dev_*
+tools/voice/out/
+tools/out/
+__pycache__/

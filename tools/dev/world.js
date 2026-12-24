@@ -1,0 +1,10 @@
+import * as THREE from 'three';
+import { Renderer } from '../../src/gfx/render.js'; import { World, seat, CR, drawCount } from '../../src/world/world.js'; import { Crowd, OUTFIT, PART } from '../../src/gfx/crowd.js'; import { zoneMat } from '../../src/gfx/render.js';
+const cv = document.createElement('canvas'); document.body.append(cv); const R = new Renderer(cv), s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1.7, .05, 1500); R.attach(s, cam); const W = new World(s, R);
+(async () => { const t0 = performance.now(); await W.build(async () => { }); const c = new Crowd(s); zoneMat(c.mat); await c.build(); W.setSeason('summer'); drawCount(W, 280); window.genMs = performance.now() - t0;
+  for (const q of W.seats) { if (q.r === 5 && q.c === 1) continue; c.add({ x: q.x, y: q.y, z: q.z, ry: -Math.PI / 2, zone: 'class', kind: Math.random() < .45 ? 'girl' : 'boy', clip: Math.random() < .8 ? 'sitWrite' : 'sitListen', rate: .8 + Math.random() * .4 }); }
+  c.add({ kind: 'man', outfit: OUTFIT.TEACHER, x: .8, y: CR.y + .16, z: 3.6, ry: Math.PI / 2, clip: 'teach', zone: 'class', parts: 1 });
+  window.W = W; window.C = c; window.R = R; window.cam = cam;
+  window.shot = (p, t, fov, min, o = {}) => { W.sky.lamp = null; if (o.season) W.setSeason(o.season); W.setSnow(o.snow || 0); W.sky.setFall(o.fall || null); W.lampMode(o.lamp || null); W.setLamps(o.lamps || {}); W.setTime(min, { weather: o.weather || 'clear', season: o.season || 'summer' }); W.sky.range = o.range || 40; R.fx.exposure = W.sky.expo * (o.ex || 1); Object.assign(R.fx, o.fx || {}); cam.fov = fov; cam.position.set(...p); cam.lookAt(...t); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); for (let i = 0; i < 2; i++) { W.update(.016, 1, cam, min); c.update(.016, cam); R.render(.016); } return [R.r.info.render.calls, R.r.info.render.triangles]; };
+  window.bench = async () => { const a = performance.now(); for (let i = 0; i < 30; i++) { W.update(.016, 1, cam, 700); c.update(.016, cam); R.render(.016); R.r.getContext().finish(); } return (performance.now() - a) / 30; };
+  window.ready = 1; })();

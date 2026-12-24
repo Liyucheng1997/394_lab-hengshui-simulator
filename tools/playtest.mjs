@@ -1,0 +1,19 @@
+// 试玩测试：node tools/playtest.mjs <输出目录> <用例,用例>   每个用例一个页面，最多 4 个并行
+import { chromium } from 'playwright-core'; import path from 'path'; import fs from 'fs';
+const out = process.argv[2] || 'tools/out'; fs.mkdirSync(out, { recursive: true }); const bot = fs.readFileSync('tools/bot.js', 'utf8');
+const T = { // [章, 阶段, 截图时刻(秒), 上限秒, 前置脚本]
+  wake: [0, 0, [3, 14, 30, 45], 120], run: [0, 1, [3, 12, 25, 40], 90], lesson: [0, 2, [12, 24, 40, 70], 130], dash: [0, 3, [9, 16, 28, 45, 62, 90], 230], study: [0, 4, [10, 24, 40, 60], 140, 'bot.raise=f=>f>560&&f<760'], night: [0, 5, [12, 25, 40], 160],
+  exam: [1, 0, [16, 40], 170], board: [1, 1, [4, 9, 14], 90], dash3: [2, 2, [30, 62], 185, 'bot.tour=[[36,-34.2,200,37,1.6,-36],[2,-37.6,370,0,2,-34],[-18.4,-31.6,160,-20,2,-30],[-30.9,-38.9,400,-31,1.5,-39.85]]'], study3: [2, 3, [14, 30, 50], 140, 'bot.raise=f=>f>330&&f<560'], run4: [3, 0, [12, 30], 100], read4: [3, 1, [12, 35], 100], study4: [3, 2, [20, 38, 45], 150, 'bot.raise=f=>f>1050&&f<1350'], night4: [3, 3, [10, 40], 160], dark: [4, 2, [42, 55, 66, 80], 190, 'bot.ry=Math.PI*.98'], run6: [5, 1, [20], 100], oath: [5, 2, [14, 24, 40], 100], last: [6, 0, [3, 7], 100], shout: [6, 2, [12, 22, 26, 32], 100], gao: [7, 0, [20], 220], gate: [7, 1, [6, 20, 40], 160] };
+const names = process.argv[3] && process.argv[3] !== 'all' ? process.argv[3].split(',') : Object.keys(T); let fail = 0;
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+async function one(n) {
+  const [ch, ph, shots, max, pre] = T[n], p = await b.newPage({ viewport: { width: 1280, height: 720 } }), err = [];
+  await p.addInitScript(() => { let el = null; const fire = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange'))); Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => el }); Element.prototype.requestPointerLock = function () { el = this; fire(); return Promise.resolve(); }; Document.prototype.exitPointerLock = function () { if (el) { el = null; fire(); } }; });
+  p.on('pageerror', e => err.push(e.stack.slice(0, 500))); p.on('console', m => { if (m.type() === 'error') err.push(m.text().slice(0, 700)); });
+  try {
+    await p.goto('file:///' + path.resolve('index.html').replace(/\\/g, '/')); await p.waitForFunction('window.HS && document.querySelector(".title nav")', null, { timeout: 30000 }); await p.addScriptTag({ content: bot }); await p.evaluate(([c, h, s]) => { HS.manual = true; HS.A.start(); document.querySelector('.title').remove(); HS.abort(); if (s) eval(s); window.fin = 0; HS.drill(c, h, { S: { sp: 70, en: 70 } }).then(() => { fin = 1; }, e => { window.fin = String(e?.stack || e); }); }, [ch, ph, pre]);
+    let t = 0, i = 0; for (const s of [...shots, max]) { t += await p.evaluate(([d]) => bot.run(d, () => window.fin), [s - t]); const f = await p.evaluate('window.fin'); if (f) { if (f !== 1) err.push(String(f).slice(0, 600)); break; } if (s !== max) await p.screenshot({ path: `${out}/${n}_${i++}.png` }); }
+    const r = await p.evaluate(() => ({ fin: window.fin, en: Math.round(HS.S.en), sp: Math.round(HS.S.sp), dq: HS.S.dq, st: HS.S.st, ul: HS.S.ul, last: HS.S.last?.total + '/' + HS.S.last?.rank, log: bot.log.slice(-12), pos: [HS.P.x, HS.P.y, HS.P.z].map(v => +v.toFixed(1)) })); if (r.fin !== 1 || err.length) fail++; console.log(`${r.fin === 1 && !err.length ? '✓' : '✗'} ${n} ${t.toFixed(0)}s`, JSON.stringify(r), err.length ? '\n   ' + [...new Set(err)].slice(0, 4).join('\n   ') : '');
+  } catch (e) { fail++; console.log('✗', n, e.message.slice(0, 400), [...new Set(err)].slice(0, 3).join('\n')); } await p.close();
+}
+const q = names.slice(); await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) await one(q.shift()); })); await b.close(); process.exit(fail ? 1 : 0);

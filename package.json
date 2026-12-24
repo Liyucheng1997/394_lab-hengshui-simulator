@@ -1,0 +1,16 @@
+{
+  "name": "hengshui-simulator",
+  "version": "2.0.0",
+  "private": true,
+  "description": "衡水模拟器 2.0 —— 第一人称高中三年",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "watch": "node tools/build.mjs --watch",
+    "test": "node tools/playtest.mjs tools/out"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.180.0"
+  }
+}
